@@ -1,0 +1,2 @@
+# Todo el texto con LF: los scripts y SQL se montan en contenedores Linux y fallan con CRLF.
+* text=auto eol=lf

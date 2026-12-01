@@ -1,0 +1,6 @@
+# Contexto de la imagen de Caddy (raíz del repositorio): solo el panel y la config de Caddy.
+*
+!panel
+!infra/caddy
+panel/node_modules
+panel/dist

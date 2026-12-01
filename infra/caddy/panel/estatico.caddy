@@ -1,0 +1,4 @@
+# Aplicación de una sola página: toda ruta desconocida devuelve index.html.
+root * /srv/panel
+try_files {path} /index.html
+file_server

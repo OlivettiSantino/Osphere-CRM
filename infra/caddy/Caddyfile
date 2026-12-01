@@ -1,0 +1,14 @@
+# DOMINIO: `crm.<dominio de Osphere>` en producción (HTTPS automático) o `http://localhost` en
+# desarrollo. PANEL elige cómo se sirve el panel: `estatico` (compilado en la imagen) o `vite`
+# (servidor de desarrollo con recarga).
+{$DOMINIO} {
+	encode zstd gzip
+
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		import panel/{$PANEL:estatico}.caddy
+	}
+}

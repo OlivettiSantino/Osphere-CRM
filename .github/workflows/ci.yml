@@ -1,0 +1,98 @@
+# Verificación de cada PR y de main (Fase 4, sección 13, paso 1). Las acciones se fijan por SHA
+# para que una etiqueta movida no cambie lo que corre.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  servidor:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_DB: osphere_crm
+          POSTGRES_PASSWORD: prueba
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d osphere_crm"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      ENTORNO: pruebas
+      DATABASE_URL: postgresql+psycopg://app:prueba@localhost:5432/osphere_crm
+      MIGRACIONES_DATABASE_URL: postgresql+psycopg://postgres:prueba@localhost:5432/osphere_crm
+    defaults:
+      run:
+        working-directory: servidor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.10"
+          python-version: "3.14.10"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy .
+      - run: uv run lint-imports
+      - name: Crear el rol app con el mismo script que el compose
+        working-directory: .
+        env:
+          PGHOST: localhost
+          PGPASSWORD: prueba
+          POSTGRES_USER: postgres
+          POSTGRES_DB: osphere_crm
+          APP_DB_PASSWORD: prueba
+        run: sh infra/postgres/roles.sh
+      - run: uv run alembic upgrade head
+      - run: uv run pytest
+
+  panel:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: panel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.14.0"
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  imagenes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # TODO: subir a GHCR cuando exista el despliegue; espera al proveedor de hosting (R3).
+      - name: Imagen del servidor
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: servidor
+          push: false
+          cache-from: type=gha,scope=servidor
+          cache-to: type=gha,mode=max,scope=servidor
+      - name: Imagen de Caddy con el panel
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/caddy/Dockerfile
+          push: false
+          cache-from: type=gha,scope=caddy
+          cache-to: type=gha,mode=max,scope=caddy
