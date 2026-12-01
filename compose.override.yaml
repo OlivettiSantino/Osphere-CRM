@@ -1,0 +1,51 @@
+# Desarrollo: se suma solo a compose.yaml con `docker compose up`. Construye las imágenes en
+# local, recarga el código al guardarlo y agrega Vite y Mailpit.
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  migraciones:
+    build: ./servidor
+
+  api:
+    build: ./servidor
+    command: ["uvicorn", "osphere_crm.api:crear_app_desde_entorno", "--factory",
+              "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./servidor/osphere_crm:/app/osphere_crm:ro
+
+  worker:
+    build: ./servidor
+    volumes:
+      - ./servidor/osphere_crm:/app/osphere_crm:ro
+
+  panel:
+    image: node:26.14.0-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+    user: node
+    working_dir: /panel
+    command: ["sh", "-c", "npm ci && exec npm run dev"]
+    # Monta el panel entero, node_modules incluido: el usuario `node` (uid 1000) es el mismo que
+    # el usuario habitual de Linux, así que ambos pueden escribir ahí.
+    volumes:
+      - ./panel:/panel
+    restart: unless-stopped
+
+  caddy:
+    # En desarrollo no se compila el panel: Caddy pasa a Vite y lee la config del repositorio.
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      PANEL: vite
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/caddy/panel:/etc/caddy/panel:ro
+    depends_on:
+      panel:
+        condition: service_started
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped

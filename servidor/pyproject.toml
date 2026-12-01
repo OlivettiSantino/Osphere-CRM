@@ -1,0 +1,68 @@
+[project]
+name = "osphere-crm"
+version = "0.1.0"
+description = "Atención con IA y CRM para negocios que venden por WhatsApp"
+requires-python = "==3.14.*"
+# Versiones exactas de la Fase 4, sección 1. Se suben a propósito, no por el resolvedor.
+dependencies = [
+    "fastapi==0.165.0",
+    "uvicorn[standard]==0.55.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "sqlalchemy[asyncio]==2.1.9",
+    "alembic==1.20.1",
+    "psycopg[binary]==3.3.9",
+    "procrastinate==3.12.0",
+    "structlog==26.1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "httpx==0.29.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "import-linter==2.17",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "osphere_crm"
+module-root = ""
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert es la forma de verificar en pytest.
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["^migraciones/"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["integracion: necesita PostgreSQL en DATABASE_URL"]
+
+# Contrato de capas de la Fase 4, sección 3. Cada módulo nuevo se suma a su capa al crearse.
+[tool.importlinter]
+root_package = "osphere_crm"
+
+[[tool.importlinter.contracts]]
+name = "Capas del monolito: solo se importa hacia abajo"
+type = "layers"
+layers = [
+    "osphere_crm.api | osphere_crm.worker",
+    "osphere_crm.modulos.nucleo",
+]

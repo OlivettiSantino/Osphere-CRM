@@ -1,0 +1,79 @@
+# Base común a todos los entornos. En producción se corre solo este archivo con las imágenes que
+# construyó CI (IMAGEN_SERVIDOR, IMAGEN_CADDY). En desarrollo Compose suma compose.override.yaml.
+
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-servidor: &servidor
+  image: ${IMAGEN_SERVIDOR:-osphere-crm-servidor:local}
+  env_file: .env
+  restart: unless-stopped
+  logging: *logs
+
+services:
+  postgres:
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_DB: osphere_crm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Falta APP_DB_PASSWORD}
+    volumes:
+      - datos_postgres:/var/lib/postgresql
+      - ./infra/postgres/roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d osphere_crm"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    logging: *logs
+
+  migraciones:
+    <<: *servidor
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *servidor
+    depends_on:
+      migraciones:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *servidor
+    command: ["python", "-m", "osphere_crm.worker"]
+    # TODO: latido a Healthchecks.io cuando se configure el monitoreo (Fase 4, sección 8.9).
+    healthcheck:
+      disable: true
+    depends_on:
+      migraciones:
+        condition: service_completed_successfully
+
+  caddy:
+    image: ${IMAGEN_CADDY:-osphere-crm-caddy:local}
+    environment:
+      DOMINIO: ${DOMINIO:?Falta DOMINIO}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - datos_caddy:/data
+      - config_caddy:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logs
+
+volumes:
+  datos_postgres:
+  datos_caddy:
+  config_caddy:
