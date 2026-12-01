@@ -37,7 +37,8 @@ servidor/                 Python: paquete osphere_crm (api y worker, una imagen)
   migraciones/            Alembic
   tests/
 panel/                    React + Vite (TypeScript)
-infra/                    Compose, Caddy, PostgreSQL y scripts de operación
+infra/                    Caddy (imagen con el panel compilado) y scripts de PostgreSQL
+compose.yaml              Base de todos los entornos; compose.override.yaml suma lo de desarrollo
 docs/                     Fases de definición y análisis
 ```
 
@@ -62,9 +63,11 @@ Orden de capas: `nucleo` → {`identidad`, `uso`, `canales`, `ia`} → `clientes
 
 ```
 cp .env.example .env                                   # primera vez, completar valores
-docker compose up                                      # entorno local completo
-docker compose run --rm worker alembic upgrade head    # migraciones
-cd servidor && uv run pytest                           # tests (PostgreSQL del compose levantado)
+docker compose up                                      # entorno local completo (migra al arrancar)
+docker compose run --rm migraciones                    # migraciones a mano
+docker compose -f compose.yaml up -d                   # como en producción: imágenes ya construidas
+cd servidor && DATABASE_URL=postgresql+psycopg://app:cambiar@localhost:5432/osphere_crm uv run pytest
+                                                       # tests contra el PostgreSQL del compose
 cd servidor && uv run ruff check && uv run mypy . && uv run lint-imports
 cd panel && npm test && npm run build
 ```

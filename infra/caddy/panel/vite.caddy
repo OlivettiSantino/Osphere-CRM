@@ -1,0 +1,2 @@
+# Desarrollo: el servidor de Vite, incluido su WebSocket de recarga.
+reverse_proxy panel:5173
