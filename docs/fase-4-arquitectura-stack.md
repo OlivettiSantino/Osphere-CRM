@@ -15,10 +15,10 @@ en USD **sin impuestos argentinos**.
 
 | # | Decisión |
 |---|---|
-| P1 | Equipo: dos personas que manejan todos los lenguajes. Horas por semana: sin dato |
+| P1 | Equipo: dos personas que manejan todos los lenguajes |
 | P2 | Python + FastAPI, el stack del ERP. Reemplaza la elección anterior de TypeScript + NestJS |
-| P3 | Disponibilidad de 99,5 % en el horario de atención, con alertas al teléfono. Fuera de horario, mejor esfuerzo |
-| P4 | Vultr, porque el ERP todavía no tiene proveedor elegido |
+| P3 | ~~99,5 % en horario de atención~~ → reemplazada por P11 |
+| P4 | ~~Vultr~~ → reemplazada por la decisión de hosting de abajo |
 | P5 | Los impuestos los revisa el contador; no cambian el diseño |
 | P6 | Respaldo diario en el piloto; archivo continuo de WAL antes del primer cliente externo |
 | P7 | Sentry con un usuario gratis |
@@ -29,6 +29,9 @@ en USD **sin impuestos argentinos**.
 | Q2 | Tabla `sesiones` aprobada y aplicada en la Fase 3 (C1) |
 | Q3 | El umbral de mensajes viejos es un valor de plataforma; la columna por cliente no se suma hasta que un cliente la pida |
 | Q4 | El CRM y el ERP van en la misma cuenta del proveedor, en servidores separados |
+| P11 | Piloto sin compromiso de disponibilidad ni franjas de guardia: alertas al teléfono y mejor esfuerzo. Antes del primer cliente externo se fija el objetivo con datos reales de caídas; punto de partida 99 % en horario de atención |
+| P12 | Recorte de alcance en tres hitos (piloto, primer cliente externo, CRM y planes), sin sumar horas. Detalle en la sección 14 y en `fase-1-alcance.md` |
+| Hosting | Misma cuenta que el ERP, servidores separados. **El proveedor queda pendiente** hasta que se defina dónde va el ERP; Vultr São Paulo es el candidato evaluado, no una decisión |
 
 ## 1. Resumen
 
@@ -41,10 +44,11 @@ el worker lo traduce con el adaptador del canal y lo procesa. El bot agrupa mens
 que se reprograma solo, llama a la IA por una interfaz propia y confirma el turno en una transacción
 que verifica que el resultado siga vigente; el envío a Meta sale de esa misma transacción como
 trabajo pendiente (bandeja de salida), así una falla no deja cambios sin mensaje ni mensaje sin
-cambios. Todo corre con Docker Compose en un VPS de Vultr en São Paulo, detrás de Caddy, que además
-sirve la aplicación React. Reutiliza del ERP el lenguaje, el acceso a datos, las migraciones, el
-esquema de despliegue y el script de respaldo. Costo de infraestructura: USD 44/mes en el piloto y
-USD 90/mes con 50 clientes.
+cambios. Todo corre con Docker Compose en un VPS, detrás de Caddy, que además sirve la aplicación
+React; el proveedor se elige junto con el del ERP (misma cuenta, servidores separados). Reutiliza del
+ERP el lenguaje, el acceso a datos, las migraciones, el esquema de despliegue y el script de
+respaldo. Costo de infraestructura con los precios de referencia de Vultr São Paulo: USD 24/mes en el
+piloto y USD 90/mes con 50 clientes.
 
 | Pieza | Elección | Versión |
 |---|---|---|
@@ -57,11 +61,11 @@ USD 90/mes con 50 clientes.
 | Frontend | React + Vite + TanStack Query + React Router | 19.3.1 / 8.4.0 / 5.108.4 / 8.5.3 |
 | Autenticación | Propia: argon2id + sesión en base con cookie `httpOnly` | argon2-cffi 25.1.0 |
 | IA | SDK oficial `anthropic` detrás de la interfaz `ProveedorIA` | 2.15.0 |
-| Hosting | VPS Vultr São Paulo con Docker Compose | — |
+| Hosting | VPS con Docker Compose; proveedor pendiente, el mismo que el ERP (candidato: Vultr São Paulo) | — |
 | Proxy y HTTPS | Caddy | 2.11.9 |
 | Despliegue | GitHub Actions → imagen en GHCR → `docker compose` por SSH | — |
 | Monitoreo | Sentry (errores y logs) + UptimeRobot + Healthchecks.io | sentry-sdk 3.0.2 |
-| Respaldos | `pg_dump` diario cifrado a Backblaze B2 (script del ERP) + backups de Vultr; WAL continuo antes del primer cliente externo | wal-g 3.0.10 |
+| Respaldos | `pg_dump` diario cifrado a Backblaze B2 (script del ERP) + backups del proveedor; WAL continuo antes del primer cliente externo | wal-g 3.0.10 |
 | Correo transaccional | Resend, región São Paulo | SDK 2.56.2 |
 
 **Cómo se cumple cada requisito no funcional del alcance:**
@@ -74,7 +78,7 @@ USD 90/mes con 50 clientes.
 | Logs estructurados sin datos personales | Sección 8.9 (JSON a stdout) y sección 12, datos personales en logs |
 | Respaldo diario con restauración probada | Secciones 8.10 y 11, restauración semanal automática y simulacro mensual |
 | p95 < 10 s después de la agrupación | Sección 10 |
-| Disponibilidad 99,5 % en horario de atención | Sección 11 |
+| Disponibilidad: sin compromiso en el piloto; objetivo antes del primer cliente externo (partida 99 % en horario) | Sección 11 |
 | Ley 25.326 | Sección 12, ubicación de los datos; C4 |
 | Infraestructura < USD 100/mes | Sección 9 |
 | Volumen de 50.000 conversaciones/mes | Secciones 5 (carga de la cola) y 15 |
@@ -97,7 +101,7 @@ flowchart LR
         WEB[Panel React · bandeja, CRM, operador]
     end
 
-    subgraph VPS["VPS Vultr São Paulo · Docker Compose"]
+    subgraph VPS["VPS (proveedor pendiente, misma cuenta que el ERP) · Docker Compose"]
         CADDY[Caddy · HTTPS + archivos del panel]
         API[api · FastAPI + Uvicorn<br/>webhook, REST, WebSockets]
         WORKER[worker · Procrastinate<br/>trabajos y tareas periódicas]
@@ -161,9 +165,9 @@ Procrastinate. Reglas:
 | 6 | `bot` | Agrupación, turno, regeneración, validación y aplicación de las seis herramientas, registro del turno | `turnos`, `turno_mensajes`, `usos_herramienta` | nucleo, ia, clientes, configuracion, uso, mensajeria, crm, conversaciones |
 | 7 | `ingesta` | Endpoint del webhook y trabajo que procesa cada evento de Meta | — | nucleo, canales, crm, mensajeria, conversaciones, bot |
 | 7 | `bandeja` | API del panel para agentes y administradores, endpoint de WebSocket | — | nucleo, identidad, canales, notificaciones, mensajeria, crm, conversaciones |
-| 7 | `operacion` | API del panel del operador: alta de clientes, canales, configuración, precios | — | nucleo, identidad, uso, canales, ia, clientes, configuracion |
-| 7 | `evaluacion` | Casos y corridas de evaluación; comando de línea | `casos_evaluacion`, `ejecuciones_evaluacion` | nucleo, ia, configuracion, bot |
-| 7 | `privacidad` | Anonimización a pedido y por retención: orquesta los métodos de anonimizar de cada dueño en una transacción | — | nucleo, crm, mensajeria, conversaciones, bot |
+| 7 | `operacion` (Hito 3) | API del panel del operador: alta de clientes, canales, configuración, precios | — | nucleo, identidad, uso, canales, ia, clientes, configuracion |
+| 7 | `evaluacion` (Hito 3) | Casos y corridas de evaluación; comando de línea | `casos_evaluacion`, `ejecuciones_evaluacion` | nucleo, ia, configuracion, bot |
+| 7 | `privacidad` (Hito 3) | Anonimización a pedido y por retención: orquesta los métodos de anonimizar de cada dueño en una transacción | — | nucleo, crm, mensajeria, conversaciones, bot |
 
 **Sin ciclos:** cada flecha va de una capa a una capa estrictamente menor o, dentro de la capa 3,
 entre módulos que no se importan entre sí. El orden topológico es nucleo → {identidad, uso, canales,
@@ -204,19 +208,27 @@ Caso base: el contacto escribe dos mensajes seguidos en una conversación en `bo
 | 8 | A los 15 s del primer mensaje vence el trabajo. El worker verifica que la conversación siga en `bot` y que no haya entrantes más nuevos que `ahora − agrupacion_seg`. Como el segundo llegó a los 6 s, se reprograma para 15 s después de ese y termina | worker | bot |
 | 9 | Al vencer otra vez, arma el lote: entrantes que no entraron en un turno confirmado. Si el más viejo supera la antigüedad máxima (2 h, P9), deriva sin IA (sección 11). Calcula `intento`. Si el lead está en `perdido`, lo reabre (H3). Crea `turnos` (`en_curso`) y `turno_mensajes` en su propia transacción. En paralelo, marca como leído y muestra "escribiendo…" en WhatsApp | worker | bot, crm, mensajeria |
 | 10 | Llama a la IA con el prompt armado en el orden de caché (sección 10). Valida cada herramienta pedida contra el estado actual sin aplicarla. Si todas son válidas, el turno termina con esa respuesta; si alguna se rechaza, devuelve los resultados y vuelve a llamar (máximo dos veces más) | worker | bot, ia |
-| 11 | **Confirmación** en una transacción: bloquea la fila de la conversación (`FOR UPDATE`), verifica estado `bot`, que ningún mensaje del lote haya entrado en otro turno confirmado y que no haya entrantes nuevos. Aplica los efectos de las herramientas, crea el saliente `pendiente` con su `clave_idempotencia`, encola `mensajeria_enviar` como respaldo, cierra el turno (`enviado`), suma tokens y costo al mes, publica a la bandeja | worker | bot, crm, conversaciones, mensajeria, uso |
+| 11 | **Confirmación** en una transacción: bloquea la fila de la conversación (`FOR UPDATE`), verifica estado `bot`, que ningún mensaje del lote haya entrado en otro turno confirmado y (desde el Hito 3) que no haya entrantes nuevos. Aplica los efectos de las herramientas, crea el saliente `pendiente` con su `clave_idempotencia`, encola `mensajeria_enviar` como respaldo, cierra el turno (`enviado`), suma tokens y costo al mes, publica a la bandeja | worker | bot, crm, conversaciones, mensajeria, uso |
 | 12 | Tras el commit, el mismo worker envía a Meta (`POST /{phone_number_id}/messages`, con `biz_opaque_callback_data` = clave de idempotencia). Con el `wamid` devuelto marca `enviado`. El trabajo de respaldo, al correr, ve `enviado` y termina sin hacer nada | worker | mensajeria, canales |
 | 13 | Meta entrega al teléfono y manda webhooks de estado (`delivered`, `read`). Pasos 1 a 4; el estado solo avanza | api, worker | mensajeria |
 
-**Regeneración.** Si en el paso 11 aparecen entrantes nuevos y `intento < 3`, el turno se cierra
-`descartado_mensaje_nuevo`, sus `usos_herramienta` quedan `descartada`, no se aplica ningún efecto y
-el costo queda registrado. El mensaje nuevo ya encoló su propio `bot_lote` (paso 6), que corre después
-con el lote ampliado como intento siguiente. En `intento = 3` se confirma igual y los mensajes nuevos
-forman el lote siguiente.
+**Regeneración (Hito 3).** Si en el paso 11 aparecen entrantes nuevos y `intento < 3`, el turno se
+cierra `descartado_mensaje_nuevo`, sus `usos_herramienta` quedan `descartada`, no se aplica ningún
+efecto y el costo queda registrado. El mensaje nuevo ya encoló su propio `bot_lote` (paso 6), que
+corre después con el lote ampliado como intento siguiente. En `intento = 3` se confirma igual y los
+mensajes nuevos forman el lote siguiente.
 
-**Respuesta descartada por un agente.** Si un agente toma la conversación mientras el bot genera
-(transición 5), su transacción cambia el estado a `humano`. El paso 11 lo ve y cierra el turno
-`descartado_agente`. Lo mismo con el tope del plan (`descartado_tope`).
+**Hitos 1 y 2, sin regeneración.** El paso 11 no mira entrantes nuevos: confirma y envía. El mensaje
+que llegó mientras el bot generaba ya encoló su `bot_lote` (paso 6); como el `lock` de la
+conversación está tomado, ese trabajo espera a que termine el turno actual y después corre como un
+turno normal con `intento = 1`. Para decidir si adelantar la regeneración, el turno registra en el log
+cuántos entrantes llegaron mientras generaba. Activarla en el Hito 3 es agregar esa verificación al
+paso 11: no cambia tablas, trabajos ni módulos.
+
+**Respuesta descartada por un agente (Hito 2).** Si un agente toma la conversación mientras el bot
+genera (transición 5), su transacción cambia el estado a `humano`. El paso 11 lo ve y cierra el turno
+`descartado_agente`. Lo mismo con el tope del plan (`descartado_tope`, Hito 3). En el Hito 1 no pasa:
+la bandeja mínima no toma conversaciones en `bot`.
 
 **Derivación.** Si el bot llamó a `derivar`, en la misma confirmación del paso 11:
 `conversaciones.derivar` pasa a `esperando_humano` (transición 4), crea la `derivacion` y la nota de
@@ -268,24 +280,24 @@ sequenceDiagram
 **Las 16 transiciones de la Fase 2**, con el módulo que la ejecuta y el proceso donde corre. Todas
 escriben `conversaciones` por `conversaciones` y su evento por `nucleo.auditoria`.
 
-| # | De → a | Disparador | Módulo que la inicia | Proceso | Semana |
+| # | De → a | Disparador | Módulo que la inicia | Proceso | Hito |
 |---|---|---|---|---|---|
-| 1 | (ninguna) → `bot` | Primer mensaje, plan < 100 % | ingesta → conversaciones.abrir | worker (`webhook_meta`) | 6 |
-| 2 | (ninguna) → `esperando_humano` | Primer mensaje, plan al 100 % | ingesta → conversaciones.abrir | worker (`webhook_meta`) | 14 |
-| 3 | `bot` → `bot` | Lote respondido sin derivar | bot (confirmación) | worker (`bot_lote`) | 6 |
-| 4 | `bot` → `esperando_humano` | `derivar`, falla de `derivar` o lote demasiado viejo | bot → conversaciones.derivar | worker (`bot_lote`) | 6 |
-| 5 | `bot` → `humano` | Agente toma o escribe | bandeja → conversaciones.tomar | api | 10 |
-| 6 | `bot` → `esperando_humano` | Plan al 100 % | conversaciones (`aplicar_tope`) | worker | 14 |
-| 7 | `bot` → `cerrada` | 72 h sin mensajes | conversaciones (periódica) | worker | 6 |
-| 8 | `bot` → `cerrada` | Agente cierra | bandeja → conversaciones.cerrar | api | 10 |
-| 9 | `esperando_humano` → `humano` | Agente toma (en el piloto, su primera respuesta) | bandeja → conversaciones.tomar | api | 6 |
-| 10 | `esperando_humano` → `bot` | Agente devuelve a la IA | bandeja → conversaciones.devolver | api | 10 |
-| 11 | `esperando_humano` → `cerrada` | Agente cierra | bandeja → conversaciones.cerrar | api | 10 |
-| 12 | `esperando_humano` → `esperando_humano` | Contacto escribe / vence recordatorio o aviso | ingesta → conversaciones / conversaciones (`recordatorio`, `aviso_admin`) | worker | 6 |
-| 13 | `humano` → `bot` | Agente devuelve a la IA | bandeja → conversaciones.devolver | api | 10 |
-| 14 | `humano` → `cerrada` | Agente cierra | bandeja → conversaciones.cerrar | api | 10 |
-| 15 | `humano` → `cerrada` | 72 h sin mensajes | conversaciones (periódica) | worker | 6 |
-| 16 | `humano` → `humano` | Contacto o agente escriben | ingesta → mensajeria / bandeja → mensajeria | worker / api | 6 |
+| 1 | (ninguna) → `bot` | Primer mensaje, plan < 100 % | ingesta → conversaciones.abrir | worker (`webhook_meta`) | 1 |
+| 2 | (ninguna) → `esperando_humano` | Primer mensaje, plan al 100 % | ingesta → conversaciones.abrir | worker (`webhook_meta`) | 3 |
+| 3 | `bot` → `bot` | Lote respondido sin derivar | bot (confirmación) | worker (`bot_lote`) | 1 |
+| 4 | `bot` → `esperando_humano` | `derivar`, falla de `derivar` o lote demasiado viejo | bot → conversaciones.derivar | worker (`bot_lote`) | 1 |
+| 5 | `bot` → `humano` | Agente toma o escribe | bandeja → conversaciones.tomar | api | 2 |
+| 6 | `bot` → `esperando_humano` | Plan al 100 % | conversaciones (`aplicar_tope`) | worker | 3 |
+| 7 | `bot` → `cerrada` | 72 h sin mensajes | conversaciones (periódica) | worker | 1 |
+| 8 | `bot` → `cerrada` | Agente cierra | bandeja → conversaciones.cerrar | api | 2 |
+| 9 | `esperando_humano` → `humano` | Agente toma (en el piloto, su primera respuesta) | bandeja → conversaciones.tomar | api | 1 |
+| 10 | `esperando_humano` → `bot` | Agente devuelve a la IA | bandeja → conversaciones.devolver | api | 2 |
+| 11 | `esperando_humano` → `cerrada` | Agente cierra | bandeja → conversaciones.cerrar | api | 2 |
+| 12 | `esperando_humano` → `esperando_humano` | Contacto escribe / vence recordatorio o aviso | ingesta → conversaciones / conversaciones (`recordatorio`, `aviso_admin`) | worker | 1 (estado); 2 (recordatorio y aviso) |
+| 13 | `humano` → `bot` | Agente devuelve a la IA | bandeja → conversaciones.devolver | api | 2 |
+| 14 | `humano` → `cerrada` | Agente cierra | bandeja → conversaciones.cerrar | api | 2 |
+| 15 | `humano` → `cerrada` | 72 h sin mensajes | conversaciones (periódica) | worker | 1 |
+| 16 | `humano` → `humano` | Contacto o agente escriben | ingesta → mensajeria / bandeja → mensajeria | worker / api | 1 |
 
 ## 5. Cola y trabajos diferidos
 
@@ -348,21 +360,21 @@ Sentry si hay alguno nuevo. `mensajeria_enviar` fallido definitivo marca el sali
 
 | Trabajo | Cómo se programa | Cómo se cancela | Dueño |
 |---|---|---|---|
-| Agrupación de mensajes | `bot_lote` con `schedule_at`, se reprograma solo (5.1) | Al correr verifica estado `bot` | bot |
-| Recordatorio a agentes de guardia (10 min) | Al derivar: `conversaciones_recordatorio` con `schedule_at` = ahora + `recordatorio_min` si está abierto, o próxima apertura + `recordatorio_min`; `queueing_lock = derivacion_id` | Al correr verifica `derivaciones.resuelta_en IS NULL` | conversaciones |
-| Aviso al administrador (30 min) | Igual, con `aviso_admin_min`, tarea `conversaciones_aviso_admin` | Igual | conversaciones |
-| Aviso repetido si el contacto escribe en espera | No es trabajo: en la ingesta, `UPDATE derivaciones SET ultimo_aviso_en = now() WHERE ultimo_aviso_en < now() − recordatorio_min` y, si actualizó, crea notificaciones | — | conversaciones |
-| Derivación olvidada (24 h, repetida) | Periódica cada hora, consulta 26 de la Fase 3 | La derivación resuelta deja de aparecer | conversaciones |
-| Cierre de conversaciones por inactividad (72 h) | Periódica cada 10 min, consulta 15 | Un mensaje nuevo actualiza `ultimo_mensaje_en` | conversaciones |
-| Cierre de leads inactivos (30 días) | Periódica cada hora; procesa los clientes cuya hora local es las 03:00, consulta 24 | Actividad nueva o conversación en `esperando_humano`/`humano` | crm |
-| Emails (inmediatos y programados para la apertura) | Periódica cada minuto: `notificaciones_despachar` toma las de email pendientes con `programada_para ≤ ahora`, las junta por usuario y manda un email con el total | Ver C2 (estado `cancelada`, opcional) | notificaciones |
-| Tope del plan (transición 6) | `conversaciones_aplicar_tope` encolado por quien registró `alcanzado_100_en` | No se cancela | conversaciones |
-| Retención de datos personales | Periódica a diario, consulta 25 | `retencion_dias` NULL la apaga | privacidad |
-| Conciliación de uso | Periódica a diario, 04:00 UTC | — | uso |
-| Turnos colgados | Periódica cada 5 min: turnos `en_curso` con más de 5 min → `error` (deriva con `falla_bot` si la conversación sigue en `bot` y el lote quedó sin responder) | — | bot |
-| Trabajos trabados (worker muerto) | Periódica cada minuto: `get_stalled_jobs()` y `retry_job()` (receta de la documentación de Procrastinate) | — | nucleo |
-| Limpieza de trabajos terminados | Periódica a diario: borra los terminados con más de 3 días (C4) | — | nucleo |
-| Respaldo, WAL y prueba de restauración | Fuera de la app: contenedor `respaldo` (sección 11) | — | infraestructura |
+| Agrupación de mensajes (Hito 1) | `bot_lote` con `schedule_at`, se reprograma solo (5.1) | Al correr verifica estado `bot` | bot |
+| Recordatorio a agentes de guardia (10 min) (Hito 2) | Al derivar: `conversaciones_recordatorio` con `schedule_at` = ahora + `recordatorio_min` si está abierto, o próxima apertura + `recordatorio_min`; `queueing_lock = derivacion_id` | Al correr verifica `derivaciones.resuelta_en IS NULL` | conversaciones |
+| Aviso al administrador (30 min) (Hito 2) | Igual, con `aviso_admin_min`, tarea `conversaciones_aviso_admin` | Igual | conversaciones |
+| Aviso repetido si el contacto escribe en espera (Hito 2) | No es trabajo: en la ingesta, `UPDATE derivaciones SET ultimo_aviso_en = now() WHERE ultimo_aviso_en < now() − recordatorio_min` y, si actualizó, crea notificaciones | — | conversaciones |
+| Derivación olvidada (24 h, repetida) (Hito 2) | Periódica cada hora, consulta 26 de la Fase 3 | La derivación resuelta deja de aparecer | conversaciones |
+| Cierre de conversaciones por inactividad (72 h) (Hito 1) | Periódica cada 10 min, consulta 15 | Un mensaje nuevo actualiza `ultimo_mensaje_en` | conversaciones |
+| Cierre de leads inactivos (30 días) (Hito 3) | Periódica cada hora; procesa los clientes cuya hora local es las 03:00, consulta 24 | Actividad nueva o conversación en `esperando_humano`/`humano` | crm |
+| Emails (inmediatos y programados para la apertura) (Hito 1) | Periódica cada minuto: `notificaciones_despachar` toma las de email pendientes con `programada_para ≤ ahora`, las junta por usuario y manda un email con el total | Ver C2 (estado `cancelada`, opcional) | notificaciones |
+| Tope del plan (transición 6) (Hito 3) | `conversaciones_aplicar_tope` encolado por quien registró `alcanzado_100_en` | No se cancela | conversaciones |
+| Retención de datos personales (Hito 3) | Periódica a diario, consulta 25 | `retencion_dias` NULL la apaga | privacidad |
+| Conciliación de uso (Hito 3) | Periódica a diario, 04:00 UTC | — | uso |
+| Turnos colgados (Hito 1) | Periódica cada 5 min: turnos `en_curso` con más de 5 min → `error` (deriva con `falla_bot` si la conversación sigue en `bot` y el lote quedó sin responder) | — | bot |
+| Trabajos trabados (worker muerto) (Hito 1) | Periódica cada minuto: `get_stalled_jobs()` y `retry_job()` (receta de la documentación de Procrastinate) | — | nucleo |
+| Limpieza de trabajos terminados (Hito 1) | Periódica a diario: borra los terminados con más de 3 días (C4) | — | nucleo |
+| Respaldo y prueba de restauración (Hito 1); WAL (Hito 2) | Fuera de la app: contenedor `respaldo` (sección 11) | — | infraestructura |
 
 Las tareas periódicas usan `@app.periodic` de Procrastinate: la base garantiza que se encolen una sola
 vez por período aunque haya varios workers. No se usan temporizadores en memoria.
@@ -460,9 +472,9 @@ no hace falta nada más.
 El WebSocket se autentica con la misma cookie de sesión en el saludo. El servidor decide a qué
 cliente pertenece el socket según la sesión, nunca según lo que pida el navegador.
 
-**Piloto (P10):** la bandeja mínima de la semana 6 refresca cada 5 s con TanStack Query
-(`refetchInterval`), sin WebSockets. El tiempo real entra en las semanas 7 a 10 con la bandeja
-completa. Los avisos de derivación por email salen igual desde la semana 6.
+**Piloto (P10):** la bandeja mínima del Hito 1 refresca cada 5 s con TanStack Query
+(`refetchInterval`), sin WebSockets. El tiempo real entra en el Hito 2 con la bandeja
+completa. Los avisos de derivación por email salen igual desde el Hito 1.
 
 ## 8. Stack
 
@@ -588,11 +600,14 @@ Anthropic en EE. UU.
 | DigitalOcean | — | — | — | Sin región en Sudamérica |
 | Oracle Always Free | 2 OCPU, 12 GB | 0 | — | Oracle puede reclamar instancias con poco uso; sin acuerdo de servicio |
 
-**Elegido: Vultr São Paulo** (P4: el ERP todavía no tiene proveedor). Por Q4, el ERP se despliega en
-la **misma cuenta de Vultr, en otro servidor**: una sola factura y un solo panel, pero una caída o un
-pico de uno no afecta al otro. La guía del ERP (`docs/DEPLOY.md`) recomienda Hetzner Ashburn y habría
-que actualizarla en ese repositorio. Empieza con 2 vCPU y 4 GB; pasa a 4 vCPU y 8 GB antes del primer cliente externo
-(semana 11), sin migrar: Vultr permite agrandar el plan.
+**Decisión: misma cuenta que el ERP, servidores separados. El proveedor queda pendiente** hasta que
+se defina dónde va el ERP. Una sola cuenta da una factura y un panel; servidores separados evitan que
+una caída o un pico de uno afecte al otro. **Vultr São Paulo es el candidato evaluado**, no una
+decisión: es el más barato con región cercana y deja Santiago como segunda región. La guía del ERP
+(`docs/DEPLOY.md`) recomienda Hetzner Ashburn, que no tiene región en Sudamérica. Lo que el CRM
+necesita de cualquier proveedor: VPS que no duerma, 2 vCPU y 4 GB para el piloto ampliables a 4 vCPU
+y 8 GB antes del primer cliente externo sin migrar, backups automáticos y una segunda región para
+restaurar. Los costos de la sección 9 usan los precios de Vultr como referencia.
 
 **Base administrada:** descartada para la v1. Una base administrada en São Paulo suma entre USD 15 y
 60 al mes y otra pieza; a este volumen PostgreSQL en el mismo VPS alcanza. Es lo primero que se separa
@@ -630,7 +645,7 @@ desde la base y se exponen en `/salud/detalle` para UptimeRobot y el panel del o
 
 | Etapa | Mecanismo | Pérdida máxima |
 |---|---|---|
-| **Piloto (P6)** | `pg_dump` diario con el script del ERP: rclone con capa `crypt` hacia Backblaze B2, temporizador de systemd, latido a Healthchecks, bloqueo de objetos en el bucket. Más backups automáticos de Vultr | 1 día |
+| **Piloto (P6)** | `pg_dump` diario con el script del ERP: rclone con capa `crypt` hacia Backblaze B2, temporizador de systemd, latido a Healthchecks, bloqueo de objetos en el bucket. Más backups automáticos del proveedor | 1 día |
 | **Antes del primer cliente externo (P6)** | Se suma archivo continuo de WAL con **wal-g 3.0.10** hacia B2 (cifrado), con un respaldo base semanal | Minutos |
 | Alternativa a wal-g | pgBackRest 2.60.1: más completo y más configuración | — |
 
@@ -651,7 +666,7 @@ contraseñas del equipo, igual que el ERP hace con su clave de certificados.
 | Brevo | 300/día | Starter USD 9 (cifra a confirmar) | Sin verificar | No verificado |
 
 **Elegido: Resend**, por la región São Paulo y la clave de idempotencia; SDK de Python 2.56.2. Piloto
-en el plan gratis; Pro desde la semana 11. Volumen estimado con 50 clientes **[E]**: unas 12.500
+en el plan gratis; Pro desde el Hito 2. Volumen estimado con 50 clientes **[E]**: unas 12.500
 derivaciones por mes (25 % de las conversaciones) × 1,5 agentes de guardia + recordatorios ≈ 25.000
 emails. Los emails no llevan datos del contacto: dicen "Tenés una derivación nueva en {negocio}" con
 el enlace al panel.
@@ -666,13 +681,15 @@ exacta y digest en la Fase 6.
 
 ## 9. Costos de infraestructura
 
-Mensuales, en USD, sin impuestos. La IA y las plantillas de Meta las paga el cliente y no entran.
+Mensuales, en USD, sin impuestos. La IA y las plantillas de Meta las paga el cliente y no entran. El
+proveedor está pendiente (sección 8.7): los precios de VPS son los de Vultr São Paulo, como
+referencia.
 
-| Servicio | Piloto (semana 6) | 50 clientes | Fuente |
+| Servicio | Piloto (Hito 1) | 50 clientes (Hito 3) | Fuente |
 |---|---|---|---|
-| VPS producción, Vultr São Paulo | 2 vCPU / 4 GB: 20 | 4 vCPU / 8 GB: 40 | API de Vultr `/v2/plans` |
+| VPS producción (referencia Vultr São Paulo) | 2 vCPU / 4 GB: 20 | 4 vCPU / 8 GB: 40 | API de Vultr `/v2/plans` |
 | Backups automáticos del VPS (+20 %) | 4 | 8 | Vultr, citado en búsqueda (página de precios no abrió) |
-| VPS de pruebas (staging), Vultr | 2 vCPU / 4 GB: 20 | 20 | API de Vultr |
+| VPS de pruebas (staging, Hito 3) | — | 2 vCPU / 4 GB: 20 | API de Vultr |
 | Backblaze B2 (volcados y WAL) | 0 (< 10 GB) | ≈ 2 (≈ 60 GB) **[E]** | backblaze.com/cloud-storage/pricing |
 | Resend | 0 (Free) | 20 (Pro) | resend.com/pricing |
 | Sentry | 0 (Developer) | 0 (Developer) | sentry.io/pricing |
@@ -680,11 +697,12 @@ Mensuales, en USD, sin impuestos. La IA y las plantillas de Meta las paga el cli
 | Healthchecks.io | 0 | 0 | healthchecks.io/pricing |
 | GitHub (repo, Actions, GHCR) | 0 (supuesto) | 0 (supuesto) | Sin verificar |
 | Dominio y DNS | Subdominio del de Osphere | Igual | — |
-| **Total** | **44** | **90** | |
+| **Total** | **24** | **90** | |
 
-- **Impuestos (P5):** con IVA 21 %, piloto USD 53 y 50 clientes USD 109. Lo define el contador; no
+- **Impuestos (P5):** con IVA 21 %, piloto USD 29 y 50 clientes USD 109. Lo define el contador; no
   cambia el diseño.
-- **El piloto puede bajar a USD 24** si el entorno de pruebas se posterga a la semana 7 (sección 14).
+- **Primer cliente externo (Hito 2):** VPS de 4 vCPU / 8 GB con backups (48), Resend Pro (20) y B2
+  (≈ 1): unos USD 69, sin entorno de pruebas.
 - Si más adelante hace falta Sentry para las dos personas (Team, USD 29 mensual), el escenario de 50
   clientes pasa a USD 119; para quedar bajo el tope se apaga el VPS de pruebas cuando no se usa.
 
@@ -707,10 +725,12 @@ que Meta acepta el saliente. No incluye la agrupación ni la entrega de Meta al 
 El cambio de lenguaje no mueve estos números: el tiempo es casi todo espera de red, y el worker es
 asíncrono.
 
-**Regeneración.** No suma al intervalo medido: un turno descartado termina antes de que cierre el lote
-ampliado, que espera 15 s desde el último mensaje. Sí multiplica el costo: hasta 3 llamadas por lote,
-todas registradas en `turnos`. Solo agrega espera si la IA tarda más que la agrupación (más de 15 s),
-porque el lote siguiente espera el `lock` del activo.
+**Regeneración (Hito 3).** No suma al intervalo medido: un turno descartado termina antes de que
+cierre el lote ampliado, que espera 15 s desde el último mensaje. Sí multiplica el costo: hasta 3
+llamadas por lote, todas registradas en `turnos`. Solo agrega espera si la IA tarda más que la
+agrupación (más de 15 s), porque el lote siguiente espera el `lock` del activo. **En los Hitos 1 y 2**
+no hay descarte: cada lote cuesta una llamada (o dos si se rechaza una herramienta), y el mensaje que
+llega mientras el bot genera se responde en el turno siguiente, con la misma latencia medida.
 
 **Lo que hace falta para sostener el número:**
 
@@ -735,22 +755,30 @@ porque el lote siguiente espera el `lock` del activo.
   conversaciones activas (los turnos de una conversación están a menos de 5 min); el bloque 1 se
   mantiene tibio entre clientes. Si `tokens_cache_lectura / entrada total` de un cliente queda bajo el
   50 %, se pasa ese cliente a 1 h.
-- **Medir en la semana 3.** Los pasos 4, 5 y 7 son estimados. Una prueba con 100 turnos reales contra
-  Haiku 5.5 y Sonnet 5.5 da el p95 medido. Si el paso 4 supera 7 s, se baja el esfuerzo o se usa Haiku
-  como modelo por defecto. El panel del operador muestra el p95 de los últimos 7 días calculado desde
-  `turnos` y el log de envío (ver C5).
+- **Medir antes del piloto.** Los pasos 4, 5 y 7 son estimados. Una prueba con 100 turnos reales
+  contra Haiku 5.5 y Sonnet 5.5 da el p95 medido (está en la tarea "pruebas de integración y medición
+  de latencia" del Hito 1). Si el paso 4 supera 7 s, se baja el esfuerzo o se usa Haiku como modelo por
+  defecto. Hasta que exista el panel del operador (Hito 3), el p95 de los últimos 7 días sale de una
+  consulta sobre `turnos` y el log de envío (ver C5).
 
 ## 11. Disponibilidad y fallas
 
-**Objetivo (P3): 99,5 % mensual dentro del horario de atención**, con alertas al teléfono. Con un
-horario típico de 10 h por día, 6 días por semana (unas 260 h por mes), el margen es de **1 h 18 min**
-de caída en horario por mes. Fuera de horario la atención es por mejor esfuerzo: las alertas llegan
-igual, pero nadie se compromete a responder de noche.
+**Objetivo (P11).**
+
+- **Hito 1 (piloto):** sin compromiso de disponibilidad ni franjas de guardia, porque el único
+  cliente es Osphere. Alertas al teléfono y mejor esfuerzo. El piloto **registra cada caída**
+  (inicio, fin, causa y si fue en horario de atención) desde el día 1: UptimeRobot guarda el
+  historial y cada caída se anota con su causa.
+- **Antes del Hito 2:** se fija el objetivo con esos datos. Punto de partida: **99 % mensual dentro
+  del horario de atención**. Con un horario típico de 10 h por día, 6 días por semana (unas 260 h por
+  mes) son **2 h 36 min** de caída en horario por mes. Con ese objetivo se decide también quién
+  atiende las alertas en cada franja.
+- Fuera de horario, siempre mejor esfuerzo.
 
 | Falla | Qué pasa | Cómo se entera alguien | Cómo se recupera |
 |---|---|---|---|
 | Proceso `api` o `worker` cae | Docker lo reinicia (`restart: unless-stopped`, chequeo de salud) en segundos. Meta reintenta los webhooks no confirmados. Los trabajos del worker muerto se retoman en ≈ 1,5 min (5.4) | Sentry (error), Healthchecks (falta el latido del worker cada minuto) | Automático |
-| VPS cae o se pierde | Todo cae. Meta reintenta webhooks: los documentos oficiales dicen 36 h en una página y 7 días en otra; los mensajes llegan tarde, no se pierden | UptimeRobot en 5 min, push al teléfono y email | Reinicio desde el panel de Vultr. Si se perdió: VPS nuevo desde el backup de Vultr o, si eso falla, desde B2 (volcado + WAL) en São Paulo o Santiago con el procedimiento escrito. Objetivo: 1 h en horario |
+| VPS cae o se pierde | Todo cae. Meta reintenta webhooks: los documentos oficiales dicen 36 h en una página y 7 días en otra; los mensajes llegan tarde, no se pierden | UptimeRobot en 5 min, push al teléfono y email | Reinicio desde el panel del proveedor. Si se perdió: VPS nuevo desde el backup del proveedor o, si eso falla, desde B2 (volcado + WAL desde el Hito 2) en la región principal o la secundaria con el procedimiento escrito. Objetivo desde el Hito 2: 1 h en horario |
 | PostgreSQL cae o se corrompe | `api` responde 503 al webhook (Meta reintenta); el worker no toma trabajos | `/salud` falla → UptimeRobot; Sentry | Reinicio. Corrupción: restaurar; en el piloto se pierde hasta un día, con WAL minutos (P6). Se reaplican las anonimizaciones posteriores (Fase 3, sección 9) |
 | Cola atascada (trabajos vencidos sin tomar) | Las respuestas se demoran | `/salud/detalle` reporta la edad del trabajo más viejo; UptimeRobot busca la palabra "ok" | Reinicio del worker; los trabajos se retoman |
 | Meta no responde o devuelve 5xx | Los salientes quedan `pendiente` y se reintentan hasta ≈ 15 min entre intentos | Sentry por la tasa de errores; métrica de saliente pendiente más viejo | Automático. El agente ve "pendiente" en la bandeja |
@@ -759,19 +787,19 @@ igual, pero nadie se compromete a responder de noche.
 | Resend cae | Los emails quedan `pendiente` y se reintentan. El aviso en el panel no depende del email | Sentry; edad de la notificación pendiente más vieja | Automático |
 | Webhooks acumulados tras una caída larga (P9) | Al volver, entran mensajes de horas atrás | Log y conteo de derivaciones por antigüedad | Si el entrante más viejo del lote tiene más de `LOTE_ANTIGUEDAD_MAX_MIN` (120 por defecto), el bot no responde: deriva con `falla_bot` y avisa a los agentes. Ver C8 (aplicado); valor de plataforma (Q3) |
 
-**¿Es alcanzable?** Sí, con estas condiciones: (a) UptimeRobot con notificación push al teléfono de
-las dos personas; (b) en horario de atención, una de las dos responde una alerta en menos de 30 min.
-Con 15 h semanales cada una (Q1), eso no es tiempo de trabajo sino **estar ubicable**: las 15 h no
-cubren las ~60 h semanales de atención de un cliente, así que hace falta acordar quién lleva el
-teléfono en cada franja (P11); (c) el procedimiento de recuperación escrito y probado. Los reinicios de procesos y los despliegues
-suman minutos por mes; una caída del proveedor en horario consume casi todo el margen de un mes, por
-eso el procedimiento tiene que llevar menos de 1 h.
+**¿Es alcanzable el 99 % en horario?** Probablemente sí, con: (a) UptimeRobot con notificación push al
+teléfono de las dos personas (desde el Hito 1); (b) en horario de atención, alguien responde una alerta
+en menos de 1 h. Con 15 h semanales cada una, eso es **estar ubicable**, no trabajar: el horario de un
+cliente (unas 60 h semanales) supera las horas del equipo, así que el reparto de franjas se acuerda
+antes del Hito 2; (c) el procedimiento de recuperación escrito y probado. Los reinicios y despliegues
+suman minutos por mes; una caída del proveedor en horario que se resuelve en 1 h deja margen para otra.
+Los datos de caídas del piloto confirman o corrigen esta cuenta.
 
 **Restauración probada.** Todos los domingos el contenedor `respaldo` restaura el último volcado en
 un PostgreSQL temporal, corre las migraciones pendientes y verifica conteos de tablas y la última
 fecha de `mensajes`. Si pasa, manda un latido a Healthchecks; si no, alerta. Una vez por mes se hace el
-simulacro completo a mano (VPS nuevo en Santiago desde B2) y se anota el tiempo. Con WAL activo, el
-simulacro restaura a un momento puntual.
+simulacro completo a mano (VPS nuevo en la región secundaria desde B2) y se anota el tiempo; el primero
+es parte del Hito 2. Con WAL activo, el simulacro restaura a un momento puntual.
 
 ## 12. Seguridad
 
@@ -827,7 +855,7 @@ trabajo de Procrastinate, que se borra a los 3 días (C4).
 
 | Servicio | Qué datos | Región | ¿País adecuado? |
 |---|---|---|---|
-| Vultr (VPS, base, backups del VPS) | Todos | São Paulo, Brasil | No → cláusulas |
+| Proveedor del VPS, pendiente (VPS, base, backups del VPS) | Todos | Candidato: São Paulo, Brasil | No → cláusulas (igual con Hetzner Ashburn, EE. UU.) |
 | Backblaze B2 | Volcados y WAL cifrados con rclone `crypt` / wal-g (la clave no está en B2) | UE (a verificar al crear la cuenta) | Sí, si es UE |
 | Anthropic | Prompt, datos del lead, últimos mensajes | EE. UU. (inferencia global por defecto) | No → cláusulas |
 | Meta | Mensajes (es el canal) | Global | No → contrato del cliente con Meta |
@@ -855,8 +883,11 @@ infra/             compose, Caddyfile, scripts de respaldo y WAL
 |---|---|---|---|---|
 | Desarrollo | `docker compose up`: postgres, `api` con `uvicorn --reload`, `worker`, Vite, Mailpit | Semillas sintéticas | Fixtures firmadas y número de prueba de Meta por túnel | Clave de desarrollo con tope de gasto |
 | Pruebas automáticas | GitHub Actions con PostgreSQL 18.7 de servicio | Creados por cada test | Adaptador falso | Proveedor falso |
-| Staging | VPS de pruebas, mismo compose que producción, `crm-staging.` | Sintéticos + casos de evaluación anonimizados | Número de prueba de Meta | Clave de staging |
-| Producción | VPS Vultr São Paulo, `crm.` | Reales | Números de los clientes | Clave de producción |
+| Staging (Hito 3) | VPS de pruebas, mismo compose que producción, `crm-staging.` | Sintéticos + casos de evaluación anonimizados | Número de prueba de Meta | Clave de staging |
+| Producción | VPS del proveedor pendiente, `crm.` | Reales | Números de los clientes | Clave de producción |
+
+**Hitos 1 y 2, sin staging:** lo que en la v1 completa se prueba en staging se prueba en local
+(fixtures firmadas, `web_prueba` y el número de prueba de Meta por túnel) antes de desplegar.
 
 Mismas versiones de PostgreSQL, Python y Caddy en todos (12 factores, punto 10).
 
@@ -866,11 +897,12 @@ Mismas versiones de PostgreSQL, Python y Caddy en todos (12 factores, punto 10).
    panel. Todo verde para fusionar a `main`.
 2. Fusión → CI construye las imágenes una vez (servidor; Caddy con el panel compilado), las etiqueta
    con el SHA y las sube a GHCR.
-3. Despliegue automático a staging: por SSH, `docker compose pull`, migraciones
+3. Despliegue automático a staging (Hito 3): por SSH, `docker compose pull`, migraciones
    (`docker compose run --rm worker alembic upgrade head`) y `docker compose up -d`.
-4. Prueba de humo en staging (salud, ingreso, webhook firmado de prueba).
+4. Prueba de humo en staging (Hito 3): salud, ingreso, webhook firmado de prueba.
 5. Aprobación manual (entorno protegido de GitHub) → mismo procedimiento en producción con la misma
-   imagen.
+   imagen. **En los Hitos 1 y 2** se salta del paso 2 al 5, y la prueba de humo corre contra
+   producción después de desplegar.
 
 Los reinicios cortan unos segundos el webhook; Meta reintenta, no se pierde nada.
 
@@ -890,7 +922,15 @@ migraciones hacia atrás en producción. Si una migración rompió datos, se res
    rápido de cloudflared 2026.11.2, con URL nueva en cada arranque, que un script registra en la
    suscripción de la app.
 
-**Cómo se corre el conjunto de evaluación.** Comando de un solo uso, fuera del tráfico de producción:
+**Cómo se corre el conjunto de evaluación.**
+
+- **Hitos 1 y 2:** los casos se arman con conversaciones del piloto y se guardan como archivos JSON
+  anonimizados **fuera del repositorio y de la base** (por ejemplo en el gestor de archivos privado
+  del equipo; son conversaciones reales). Un script local los corre con `bot.MotorTurno` y el
+  aplicador de efectos en memoria contra una versión de configuración y un modelo, y escribe el
+  resultado en un archivo. No toca producción.
+- **Hito 3:** pasa a las tablas `casos_evaluacion` y `ejecuciones_evaluacion`; los archivos se
+  importan con `cli casos importar`. El comando:
 
 ```
 docker compose run --rm worker python -m osphere_crm.cli evaluar --config <config_bot_id> --modelo claude-haiku-5-5 [--casos activos]
@@ -903,58 +943,71 @@ docker compose run --rm worker python -m osphere_crm.cli evaluar --config <confi
   están anonimizados).
 - Usa una clave de Anthropic de un espacio de trabajo propio de evaluación: su gasto y sus límites no
   se mezclan con producción. Guarda `ejecuciones_evaluacion` con costo, y un resumen por corrida.
-- Opción para la semana 10: modo `--lote` con la Message Batches API (50 % de descuento) para comparar
+- Opción para el Hito 3: modo `--lote` con la Message Batches API (50 % de descuento) para comparar
   modelos con muchas corridas.
 
 ## 14. Plan por hito
 
-**Las semanas son de esfuerzo, no de calendario.** El alcance supone dos personas a tiempo completo
-(unas 80 h por semana entre las dos). Con 15 h por persona (Q1) son 30 h: cada semana del plan lleva
-unas **2,7 semanas de calendario**. Si el orden y el contenido no cambian, el piloto llega cerca de la
-semana 16, la bandeja completa cerca de la 27 y el primer cliente externo cerca de la 37. Reprogramar
-los hitos o recortar alcance es una decisión del alcance, no de esta fase (P12). Lo que sigue define
-el **orden** y qué entra en cada hito.
+Recorte del 2026-12-01 (P12): tres hitos. Las horas, las semanas y el punto de control de la semana 3
+están en `fase-1-alcance.md`, sección "Plazo e hitos". Resumen, todo **[E]** salvo las 30 h semanales:
 
-**Semana 6: piloto en Olivetti Store** (bot + bandeja mínima). Lo mínimo que tiene que estar:
+| Hito | Horas con margen | Semanas de calendario (30 h) | Termina en la semana |
+|---|---|---|---|
+| Hito 1 · Piloto en Olivetti Store | 462 | 15,4 | 16 |
+| Hito 2 · Primer cliente externo | 126 | 4,2 | 20 |
+| Hito 3 · CRM y planes | 235 | 7,8 | 28 |
 
-| Módulo | Alcance para el piloto |
+El diseño de las secciones 3 a 13 es el de la v1 completa. Nada se borra: lo que entra después del
+piloto queda marcado con su hito en esta sección, en la tabla de transiciones (sección 4) y en la de
+trabajos por tiempo (sección 5.3).
+
+**Hito 1 · Piloto** (solo lo necesario para saber si el bot sirve):
+
+| Módulo | Alcance en el Hito 1 |
 |---|---|
 | `nucleo` | Completo: transacciones con RLS, cola, auditoría, logs, cifrado, configuración |
-| `identidad` | Ingreso de agentes y administrador; operador creado por comando |
-| `clientes`, `configuracion`, `canales` | Alta por **comandos y semillas SQL**, sin panel de operador. Canal WhatsApp y `web_prueba`; una plantilla fija |
-| `uso` | Contador de conversaciones y suma de costo (el registro por turno lo pide el alcance). Sin avisos ni tope |
-| `crm` | Lo que usan las herramientas del bot. Sin pantallas de CRM |
-| `mensajeria` | Completo: entrantes, salientes, estados, plantilla fija |
-| `conversaciones` | Transiciones 1, 3, 4, 7, 9, 12, 15, 16 (las de la bandeja mínima, Fase 2 sección 7); recordatorio, aviso al administrador, cierre por inactividad |
-| `notificaciones` | Panel (lista con refresco) y email con Resend, incluida la agrupación fuera de horario |
-| `ia`, `bot` | Completos: agrupación, regeneración, seis herramientas, caché, registro de costo, lote demasiado viejo |
+| `identidad` | Ingreso de agentes y administrador, sesiones; operador creado por comando |
+| `clientes`, `configuracion`, `canales` | Un solo cliente cargado por **comandos y semillas SQL**. Canal WhatsApp y `web_prueba`; una plantilla fija |
+| `uso` | Contador de conversaciones y suma de tokens y costo por turno. Sin avisos ni tope |
+| `crm` | Los servicios que usan las herramientas: los datos se guardan desde el primer mensaje. Sin pantallas |
+| `mensajeria` | Completo: entrantes, salientes, bandeja de salida, estados, plantilla fija |
+| `conversaciones` | Transiciones 1, 3, 4, 7, 9, 12 (solo el estado), 15, 16; derivación; **cierre por inactividad** (sin él, una conversación en `humano` no vuelve al bot, porque la bandeja mínima no cierra ni devuelve) |
+| `notificaciones` | Solo email con Resend al derivar, incluida la acumulación fuera de horario |
+| `ia`, `bot` | Agrupación, seis herramientas, caché, registro de costo, lotes viejos. **Sin regeneración:** la confirmación no descarta por mensajes nuevos (sección 6) y se registra cuántos turnos recibieron uno mientras generaban |
 | `ingesta` | Completo |
 | `bandeja` | Mínima: lista de derivadas, historial, responder, plantilla fija, refresco cada 5 s |
+| Evaluación | Casos del piloto como archivos anonimizados fuera del repositorio y de la base; script que usa `bot.MotorTurno` con el aplicador de efectos en memoria (sección 13) |
 
-Stack para la semana 6: VPS de producción, PostgreSQL, Caddy, CI/CD a producción, respaldo diario con
-el script del ERP y prueba de restauración semanal, Sentry, UptimeRobot con alertas al teléfono,
-Healthchecks, Resend gratis, B2, subdominio.
-**Se puede postergar:** staging (desde la semana 7; antes se prueba en local y con el número de prueba),
-WebSockets, panel del operador, evaluación, tope del plan, privacidad, WAL continuo.
+Infraestructura del Hito 1: un VPS de producción (proveedor pendiente, sección 8.7), PostgreSQL,
+Caddy, CI con despliegue a producción con aprobación manual, respaldo diario con el script del ERP y
+prueba de restauración semanal, Sentry, UptimeRobot con alertas al teléfono, Healthchecks, Resend
+gratis, B2, subdominio. **Sin** entorno de pruebas ni compromiso de disponibilidad.
 
-**Semana 10: bandeja completa, CRM y pipeline.**
+**Hito 2 · Primer cliente externo** (antes del CRM en pantalla):
 
-- `bandeja` completa con WebSockets: asignar, tomar (5, 9), cerrar (8, 11, 14), devolver a la IA (10,
-  13), plantillas, etiquetas.
-- Pantallas de `crm`: contactos, pipeline, notas, datos.
-- `evaluacion` con el comando y los primeros 30 a 50 casos del piloto.
-- `conversaciones`: derivación olvidada; `crm`: cierre de leads a 30 días.
-- Staging en marcha; despliegue con aprobación.
+- `bandeja` completa con WebSockets: tomar y asignar (5, 9), cerrar (8, 11, 14), devolver a la IA
+  (10, 13), elegir plantilla. Con esto aparece el descarte por agente (`descartado_agente`).
+- `conversaciones` y `notificaciones`: avisos en el panel, recordatorio, aviso al administrador,
+  aviso repetido (12), derivación olvidada.
+- `clientes`: alta manual del cliente externo por comandos; prueba de aislamiento con dos clientes
+  reales antes de darlo de alta.
+- `uso`: reporte mensual para el cobro manual. Sin tope automático.
+- Infraestructura, **antes del alta**: archivo continuo de WAL con wal-g (P6), simulacro de
+  restauración en otra región, VPS más grande, Resend Pro. Objetivo de disponibilidad fijado con los
+  datos de caídas del piloto (sección 11).
 
-**Semana 14: planes, panel de uso y primer cliente externo.**
+**Hito 3 · CRM y planes** (después del primer cliente externo):
 
-- `uso`: avisos de 80 %, tope al 100 % (transiciones 2 y 6, `aplicar_tope`), conciliación.
-- Panel de uso y panel del operador (`operacion`): alta de clientes, canales y configuración sin
-  comandos.
+- Pantallas de `crm`: contactos, pipeline (incluido marcar `ganado` y `perdido`), etiquetas, notas,
+  datos; cierre de leads a 30 días.
+- `uso`: avisos de 80 %, tope al 100 % (transiciones 2 y 6, `aplicar_tope`), conciliación, panel de
+  uso y de planes.
+- `bot`: **regeneración** (sección 4) y `descartado_tope`.
+- `operacion`: panel del operador.
 - `privacidad`: anonimización a pedido y retención (según la consulta legal).
-- Infraestructura, **antes del alta del cliente externo**: archivo continuo de WAL con wal-g (P6),
-  VPS a 4 vCPU / 8 GB, Resend Pro, simulacro de restauración en otra región.
-- Test de aislamiento con dos clientes reales antes de dar de alta el externo.
+- `evaluacion`: tablas `casos_evaluacion` y `ejecuciones_evaluacion`, comando y exportación entre
+  entornos.
+- Entorno de pruebas (staging) y despliegue en dos pasos.
 
 ## 15. Evolución
 
@@ -998,9 +1051,11 @@ Redis, pgqueuer. *Consecuencias:* un servicio menos y encolado transaccional; la
 tocar `nucleo.cola`.
 
 **ADR-3 · Un VPS con PostgreSQL propio.** *Contexto:* tope de USD 100 y volumen chico. *Decisión:*
-Vultr São Paulo con Docker Compose y respaldos en B2. *Descartadas:* base administrada, Kubernetes,
-plataformas que duermen la app. *Consecuencias:* barato y simple; es un punto único de falla, aceptable
-con el objetivo de disponibilidad en horario (P3).
+un VPS con Docker Compose y respaldos en B2, en la misma cuenta que el ERP y en otro servidor;
+proveedor pendiente (candidato: Vultr São Paulo). *Descartadas:* base administrada, Kubernetes,
+plataformas que duermen la app, compartir servidor con el ERP. *Consecuencias:* barato y simple; es un
+punto único de falla, aceptable sin compromiso en el piloto y con un objetivo en horario desde el
+primer cliente externo (P11).
 
 **ADR-4 · Agrupación con trabajo que se reprograma.** *Contexto:* cada mensaje corre la espera.
 *Decisión:* `queueing_lock` (uno esperando) y `lock` (uno corriendo) por conversación; el trabajo
@@ -1046,15 +1101,17 @@ en la Fase 3.
 
 ## 17. Preguntas abiertas para Santino
 
-P1 a P10 y Q1 a Q4 quedaron resueltas (ver el comienzo). Quedan, de más a menos bloqueante:
+P1 a P12 y Q1 a Q4 quedaron resueltas (ver el comienzo). Quedan, de más a menos bloqueante:
 
-1. **P12 · Cronograma con 30 h semanales.** Con 15 h por persona, el plan de 14 semanas lleva unas 37
-   de calendario y el piloto llega cerca de la semana 16. ¿Se reprograman los hitos, se recorta
-   alcance (por ejemplo, el CRM con pipeline después del primer cliente externo) o se suman horas? Se
-   resuelve en el alcance, no cambia la arquitectura.
-2. **P11 · Quién lleva el teléfono de alertas.** El 99,5 % en horario exige responder en 30 min durante
-   todo el horario de atención de los clientes, que supera las 15 h de trabajo de cada uno. ¿Cómo se
-   reparten las franjas?
+1. **R1 · `ganado` sin pantalla hasta el Hito 3.** En el Hito 2 los agentes del cliente externo no
+   pueden marcar una venta; esas ventas no quedan registradas para medir conversión y no se
+   recuperan después. ¿Se suma al Hito 2 una acción mínima en la bandeja ("marcar ganado / perdido",
+   unas 5 h) o se acepta el hueco?
+2. **R2 · Supresión de datos antes del Hito 3.** ¿Alcanza con resolver a mano un pedido de la Ley
+   25.326 durante el Hito 2, o se adelanta el comando de anonimización (es la misma función, sin
+   pantalla)?
+3. **R3 · Proveedor de hosting.** Pendiente hasta definir el del ERP; hace falta antes de la semana 1
+   de la Fase 6 para el despliegue del "hola mundo".
 
 ## 18. Supuestos tomados
 
@@ -1065,14 +1122,14 @@ P1 a P10 y Q1 a Q4 quedaron resueltas (ver el comienzo). Quedan, de más a menos
 | A3 | Procrastinate puede encolar con la conexión psycopg que hay debajo de SQLAlchemy | La documentación dice que no valida el tipo de conexión; se prueba en la Fase 6 con un plan B (psycopg directo) |
 | A4 | `fetch_job_polling_interval` acepta 0,5 s | La documentación no da un mínimo |
 | A5 | PostgreSQL 18.7 y no 19.0 | 19.0 tiene dos semanas |
-| A6 | Staging en un VPS aparte desde la semana 7 | Aísla producción; se puede apagar |
-| A7 | Alta de clientes por comandos hasta la semana 14 | El operador es el equipo; el panel no es necesario para un solo cliente |
+| A6 | Staging en un VPS aparte desde el Hito 3 | Decidido en P12; aísla producción y se puede apagar |
+| A7 | Alta de clientes por comandos hasta el Hito 3 | Decidido en P12; el operador es el equipo |
 | A8 | Los emails a agentes no llevan datos del contacto | Ley 25.326 y menos datos en Resend |
 | A9 | La IA del bot usa esfuerzo bajo y razonamiento adaptativo | Latencia; se ajusta con la evaluación |
-| A10 | 10 % de los turnos necesitan una segunda llamada a la IA | Sin datos; se mide en la semana 3 |
+| A10 | 10 % de los turnos necesitan una segunda llamada a la IA | Sin datos; se mide antes del piloto |
 | A11 | Meta tarda hasta 1 s en aceptar un envío (p95) | No documentado; se mide |
-| A12 | Horario de atención típico de 260 h/mes para calcular el margen del 99,5 % | Cada cliente carga el suyo; Olivetti Store todavía no (Fase 2, P3) |
-| A13 | Una alerta en horario se atiende en menos de 30 min | Necesario para el margen de 1 h 18 min |
+| A12 | Horario de atención típico de 260 h/mes para calcular el margen del 99 % | Cada cliente carga el suyo; Olivetti Store todavía no (Fase 2, P3) |
+| A13 | Desde el Hito 2, una alerta en horario se atiende en menos de 1 h | Deja margen para una caída de 1 h dentro de las 2 h 36 min del 99 % |
 | A14 | Trabajos terminados de Procrastinate se borran a los 3 días | Equilibrio entre diagnóstico y datos personales (C4) |
 | A15 | Umbral de mensajes viejos por variable de entorno (`LOTE_ANTIGUEDAD_MAX_MIN=120`) | Decidido como valor de plataforma (Q3) |
 | A16 | El lote viejo se deriva con el motivo existente `falla_bot` | Evita un motivo nuevo en el `CHECK` |
@@ -1080,16 +1137,27 @@ P1 a P10 y Q1 a Q4 quedaron resueltas (ver el comienzo). Quedan, de más a menos
 | A18 | La agrupación de emails fuera de horario usa la tarea de cada minuto, no un trabajo por notificación | Un solo mecanismo para inmediatos y programados |
 | A19 | Un saliente confirmado se envía aunque un agente tome la conversación un instante después | Garantiza "sin cambios sin mensaje" (C3) |
 | A20 | structlog en vez de loguru | Contexto por tarea en un sistema con trabajos concurrentes; reversible |
-| A21 | "15 horas semanales" es por persona, 30 h entre las dos | Lectura de la respuesta a Q1; si son 15 h en total, el factor del cronograma pasa de 2,7 a 5,3 |
-| A22 | Tiempo completo = 40 h por persona | Base del factor de 2,7 de la sección 14 |
+| A21 | 15 h semanales por persona, 30 h entre las dos | Confirmado en el recorte del 2026-12-01 |
+| A22 | Tiempo completo = 40 h por persona | Solo para convertir a "semanas de esfuerzo" (80 h) en `fase-1-alcance.md` |
+| A23 | El cierre por inactividad entra en el Hito 1 aunque el pedido del piloto no lo nombra | Sin él, una conversación en `humano` no vuelve nunca al bot (la bandeja mínima no cierra ni devuelve) |
+| A24 | Los casos de evaluación del piloto viven en archivos fuera del repositorio y de la base hasta el Hito 3 | "Evaluación dentro de la base" quedó fuera del piloto; son conversaciones reales anonimizadas |
+| A25 | Las horas por tarea y el margen del 20 % son estimados sin historial | El punto de control de la semana 3 los corrige |
 
 ## Cambios propuestos a otros documentos
 
 **Aplicados el 2026-12-01 por decisión de Santino:**
 
 - **C7 · `fase-1-alcance.md`, requisitos no funcionales:** el p95 se mide desde el cierre del lote hasta
-  que Meta acepta el mensaje; la disponibilidad de 99,5 % es dentro del horario de atención, con
-  alertas al teléfono, y fuera de horario es mejor esfuerzo.
+  que Meta acepta el mensaje. La disponibilidad quedó como la definió P11: sin compromiso en el
+  piloto; objetivo antes del primer cliente externo, con partida en 99 % en horario.
+- **C11 · `fase-1-alcance.md`, Equipo:** dos personas que manejan todos los lenguajes, 15 h por semana
+  cada una (30 h). Junto con el recorte (P12): alcance por hito, estimación en horas y semanas, punto
+  de control en la semana 3 y riesgos del recorte.
+- **Recorte (P12) en `fase-2-flujo-bot.md`:** hitos marcados en avisos, recordatorios, regeneración
+  (Hito 3), transiciones 2 y 6 (Hito 3), bandeja mínima con plantilla fija, tope del plan y S8.
+- **Recorte (P12) en `fase-3-modelo-datos.md`:** nota de hitos (el modelo no cambia; las tablas de
+  evaluación se crean en el Hito 3), `turnos.intento` y `resultado`, `turno_mensajes`, confirmación sin
+  descarte por mensajes nuevos en los Hitos 1 y 2, uso por hito y anonimización (Hito 3).
 - **C8 · `fase-2-flujo-bot.md`, sección 8 (casos borde):** fila nueva "Mensajes viejos tras una caída":
   más de 2 h (configurable) → derivación con `falla_bot`, sin respuesta del bot.
 - **C1 · `fase-3-modelo-datos.md`: tabla `sesiones`** (aprobada en Q2). Quedó como tabla de
@@ -1125,9 +1193,6 @@ P1 a P10 y Q1 a Q4 quedaron resueltas (ver el comienzo). Quedan, de más a menos
 - **C9 · `fase-3-modelo-datos.md`, sección 10:** la clave de cifrado de tokens va en variables de
   entorno con versión (`CLAVES_TOKENS`, `CLAVE_TOKENS_ACTIVA`), sin gestor de secretos aparte, y se
   guarda fuera del respaldo.
-- **C11 · `fase-1-alcance.md`, sección Equipo y pendiente 1:** completar la tabla con dos personas
-  que manejan todos los lenguajes, 15 h por semana cada una, y reemplazar "El cronograma de abajo
-  supone dos personas a tiempo completo" por el factor de calendario de la sección 14 (P12).
 
 ## Fuentes
 

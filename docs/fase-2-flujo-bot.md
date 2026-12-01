@@ -1,6 +1,6 @@
 # Osphere-CRM · Fase 2: flujo del bot
 
-Fecha: 2026-12-01 · Estado: borrador para aprobar · Base: `docs/alcance-v1.md`
+Fecha: 2026-12-01 · Estado: borrador para aprobar · Base: `docs/fase-1-alcance.md`
 
 Este documento define cómo conversa, califica y deriva el bot. La Fase 3 lo usa para el modelo de
 datos y la Fase 8 para el prompt y las herramientas. Lo general vale para todos los clientes; lo
@@ -9,6 +9,10 @@ Olivetti Store que no figura en el repositorio está en la sección 11.
 
 Convenciones: *plataforma* = Osphere; *cliente* = el negocio que contrata; *contacto* = la persona
 que escribe por WhatsApp; *agente* = la persona del negocio que atiende en la bandeja.
+
+Hitos (recorte del 2026-12-01, ver `fase-1-alcance.md`): **Hito 1** piloto, **Hito 2** primer cliente
+externo, **Hito 3** CRM y planes. El diseño de este documento es el de la v1 completa; lo que entra
+después del piloto lleva su hito.
 
 ## 1. Objetivo de la conversación
 
@@ -139,8 +143,10 @@ registrados. El agente ve, sin abrir la conversación:
 
 1. La conversación pasa a `esperando_humano` y la IA queda pausada en ese contacto.
 2. Aviso en el panel en tiempo real a los **agentes de guardia** del cliente (lista configurable).
-   El primero que la toma queda asignado.
+   El primero que la toma queda asignado. **(Hito 2.** En el piloto la bandeja mínima ya lista las
+   derivadas y no hay asignación.)
 3. Aviso por email a esos agentes. No usa WhatsApp, así que no tiene costo de plantillas de Meta.
+   **(Hito 1.)**
 
 ### Fuera de horario
 
@@ -153,6 +159,10 @@ registrados. El agente ve, sin abrir la conversación:
   con plantilla (sección 8).
 
 ### Si nadie la toma
+
+**(Hito 2.** En el piloto solo sale el email inicial; los recordatorios y el aviso repetido entran con la
+bandeja completa. Lo de que el bot no vuelve a responder y que `esperando_humano` no se cierra vale
+desde Hito 1.)
 
 - En horario: recordatorio a los agentes de guardia a los 10 min y aviso al administrador del
   cliente a los 30 min (configurable).
@@ -191,18 +201,22 @@ abre otra.
 
 **Agrupación.** En todos los estados los mensajes entrantes se guardan al instante. Solo en `bot`
 se arma un lote: la plataforma espera 15 s (configurable) desde
-el último mensaje y entrega el lote completo al bot, que responde una vez. Si llega un mensaje
-mientras el bot genera, la respuesta se descarta y se procesa el lote ampliado, hasta dos veces;
-la tercera se envía.
+el último mensaje y entrega el lote completo al bot, que responde una vez.
+
+**Regeneración (Hito 3).** Si llega un mensaje mientras el bot genera, la respuesta se descarta y se
+procesa el lote ampliado, hasta dos veces; la tercera se envía. **En Hito 1 y Hito 2 no hay regeneración:**
+el bot confirma y envía la respuesta del lote que tomó, y el mensaje que llegó mientras generaba
+arma el lote siguiente (espera 15 s desde ese mensaje y se responde en el turno siguiente). El piloto
+mide cuántos turnos reciben un mensaje mientras generan, para decidir si conviene adelantarla.
 
 | # | Origen | Evento | Destino | Actor |
 |---|---|---|---|---|
-| 1 | (ninguna) | El contacto escribe, sin conversación abierta y con el plan por debajo del 100 % | `bot` | Sistema |
-| 2 | (ninguna) | El contacto escribe, sin conversación abierta y con el plan al 100 % | `esperando_humano` | Sistema |
+| 1 | (ninguna) | El contacto escribe, sin conversación abierta y con el plan por debajo del 100 % (hasta Hito 3, siempre) | `bot` | Sistema |
+| 2 | (ninguna) | El contacto escribe, sin conversación abierta y con el plan al 100 % **(Hito 3)** | `esperando_humano` | Sistema |
 | 3 | `bot` | Se cierra un lote y el bot responde sin derivar | `bot` | Bot |
 | 4 | `bot` | El bot llama a `derivar` | `esperando_humano` | Bot |
 | 5 | `bot` | Un agente toma la conversación o escribe en ella desde la bandeja | `humano` | Agente |
-| 6 | `bot` | El plan llega al 100 % | `esperando_humano` | Sistema |
+| 6 | `bot` | El plan llega al 100 % **(Hito 3)** | `esperando_humano` | Sistema |
 | 7 | `bot` | Sin mensajes de nadie durante el tiempo de inactividad (72 h por defecto) | `cerrada` | Sistema |
 | 8 | `bot` | Un agente la cierra | `cerrada` | Agente |
 | 9 | `esperando_humano` | Un agente la toma | `humano` | Agente |
@@ -220,25 +234,29 @@ Reglas:
 - Devolver a la IA (10, 13) con el plan al 100 % no se permite.
 - La transición 5 hace que se descarte cualquier respuesta del bot en curso.
 
-### Piloto con bandeja mínima (semanas 6 a 10)
+### Piloto con bandeja mínima (Hito 1)
 
-Desde la semana 6 el piloto usa una bandeja mínima: lista de conversaciones derivadas
-(`esperando_humano` y `humano`), lectura del historial y respuesta en texto libre. No tiene
-asignación, etiquetas, pipeline, cierre manual, devolución a la IA ni plantillas. La bandeja
-completa llega en las semanas 7 a 10. Mientras tanto:
+El piloto usa una bandeja mínima: lista de conversaciones derivadas (`esperando_humano` y
+`humano`), lectura del historial, respuesta en texto libre y una plantilla fija para después de
+24 h. No tiene asignación, etiquetas, pipeline, cierre manual ni devolución a la IA. La bandeja
+completa llega en Hito 2 y las pantallas de CRM (pipeline, etiquetas) en Hito 3. Mientras tanto:
 
 | Regla del flujo | En la bandeja mínima |
 |---|---|
 | Tomar la conversación (9) | La primera respuesta de un agente la pasa de `esperando_humano` a `humano`. Todos los agentes ven todas las derivadas; no hay asignado |
 | Tomar una conversación en `bot` (5) | No disponible: la bandeja no lista conversaciones en `bot` |
 | Devolver a la IA (10, 13) y cerrar (8, 11, 14) | No disponibles. `humano` sale solo por inactividad (15); `esperando_humano`, solo cuando un agente responde (9) |
-| Responder fuera de la ventana de 24 h | No disponible: sin plantillas, la bandeja muestra la ventana vencida y bloquea el envío |
-| Avisos, recordatorios y aviso al administrador (sección 5) | Iguales |
-| Datos que el bot registra (campos, etiquetas, etapa, clasificación, notas) | Se guardan igual; el agente ve el resumen de la derivación, pero no edita datos |
+| Responder fuera de la ventana de 24 h | Solo con la plantilla fija: la bandeja muestra la ventana vencida y ofrece esa plantilla en lugar del texto libre |
+| Avisos (sección 5) | Solo el email al derivar, incluida la acumulación fuera de horario. Avisos en el panel, recordatorios, aviso al administrador y aviso repetido: Hito 2 |
+| Datos que el bot registra (campos, etiquetas, etapa, clasificación, notas) | Se guardan igual; el agente ve el resumen de la derivación, pero no edita datos. Pantallas para editarlos: Hito 3 |
+| Marcar `ganado` (sección 3) | No disponible hasta la pantalla de pipeline (Hito 3) |
+| Regeneración (sección 7) | No disponible hasta Hito 3: el mensaje que llega mientras el bot genera entra en el turno siguiente |
+| Cierre por inactividad (7, 15) | Igual que en la v1 completa. Es la única salida de `humano` en el piloto |
 
-Todos los estados siguen teniendo salida salvo `cerrada`. Lo que el bot hace no cambia: el
-conjunto de evaluación y los ejemplos valen igual, salvo las partes de E9 (devolución a la IA) y
-E10 (plantilla) que dependen de la bandeja completa.
+Todos los estados siguen teniendo salida salvo `cerrada`. Lo que el bot decide no cambia: el
+conjunto de evaluación y los ejemplos valen igual, salvo las partes de E9 (devolución a la IA, Hito 2) y
+E10 (tope del plan, Hito 3), y salvo que sin regeneración un lote puede responderse sin el último mensaje
+del contacto.
 
 ```mermaid
 stateDiagram-v2
@@ -272,7 +290,7 @@ stateDiagram-v2
 | **Ya compró** | El bot ve el lead anterior en `ganado`. Si consulta postventa: etiqueta `postventa`, `no_es_lead` y deriva con `postventa`. Si pregunta por otro producto: es un lead nuevo normal |
 | **Pide una persona** | Deriva siempre, con `pide_humano`, sin pedir datos antes. Si el contacto pregunta si habla con un bot, responde que es un asistente automático |
 | **Fuera de la ventana de 24 h** | El bot solo responde a mensajes entrantes, así que siempre está dentro de la ventana. El caso es del agente: si pasaron más de 24 h desde el último mensaje del contacto, la bandeja solo permite enviar una plantilla aprobada. El bot nunca envía plantillas ni inicia conversaciones |
-| **Tope del plan** | Al 80 %, aviso al administrador del cliente. Al 100 %, ninguna conversación queda en `bot` (transiciones 2 y 6). Fuera de horario la plataforma envía el mensaje fijo de fuera de horario del cliente, sin IA |
+| **Tope del plan (Hito 3)** | Hasta Hito 3 el uso se registra sin tope automático. Al 80 %, aviso al administrador del cliente. Al 100 %, ninguna conversación queda en `bot` (transiciones 2 y 6). Fuera de horario la plataforma envía el mensaje fijo de fuera de horario del cliente, sin IA |
 | **Mensajes mientras atiende un humano** | Se guardan y se muestran en la bandeja; el bot no los procesa |
 | **Mensajes viejos tras una caída** | Si la plataforma estuvo caída y el mensaje más viejo del lote tiene más de 2 h (configurable), el bot no responde: la conversación pasa a `esperando_humano` con motivo `falla_bot` y se avisa a los agentes como en cualquier derivación |
 
@@ -432,7 +450,7 @@ Ordenadas de más a menos bloqueante para el piloto de la semana 6.
 | S5 | La v1 no transcribe audios ni interpreta imágenes | El alcance no los incluye y suman costo; reversible, ver propuestas |
 | S6 | `ganado` solo lo marca un agente | En la v1 no hay cobro: el bot no puede verificar un pago |
 | S7 | Cierre por inactividad a las 72 h en `bot` y `humano`; nunca en `esperando_humano` | Evita conversaciones abiertas indefinidamente sin perder leads derivados |
-| S8 | Si llega un mensaje mientras el bot genera, se descarta y se regenera hasta dos veces | Cumple "responde una vez al conjunto" sin bucles infinitos |
+| S8 | Si llega un mensaje mientras el bot genera, se descarta y se regenera hasta dos veces **(desde Hito 3; antes, el mensaje nuevo entra en el turno siguiente)** | Cumple "responde una vez al conjunto" sin bucles infinitos; postergado por el recorte del 2026-12-01 |
 | S9 | La clasificación queda vacía hasta que el bot clasifica; no se pone en frío al cerrar | Decisión de Santino del 2026-12-01: la clasificación es del lead, no de la conversación |
 | S10 | Al 100 % del plan, fuera de horario se envía un texto fijo sin IA | El alcance pausa el bot pero también pide avisar fuera de horario; un texto fijo cumple ambos sin costo de IA |
 | S11 | Los avisos a agentes van por panel y email, no por WhatsApp interno | Decisión de Santino del 2026-12-01: evita plantillas utility con costo y guardar números internos |

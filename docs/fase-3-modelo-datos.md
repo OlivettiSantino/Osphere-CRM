@@ -1,6 +1,6 @@
 # Osphere-CRM · Fase 3: modelo de datos
 
-Fecha: 2026-12-01 · Estado: borrador para aprobar · Base: `docs/alcance-v1.md` y
+Fecha: 2026-12-01 · Estado: borrador para aprobar · Base: `docs/fase-1-alcance.md` y
 `docs/fase-2-flujo-bot.md`
 
 Este documento define las tablas de la v1 con el detalle necesario para escribir las migraciones en
@@ -17,6 +17,14 @@ Decisiones de la Fase 2 cerradas el 2026-12-01, que este modelo ya incorpora:
 - Tiempos por defecto: agrupación 15 s, recordatorio 10 min, aviso al administrador 30 min,
   inactividad 72 h.
 - La bandeja mínima del piloto tiene una plantilla fija (según el pedido de esta fase).
+
+**Recorte por hitos (2026-12-01, `fase-1-alcance.md`):** Hito 1 piloto, Hito 2 primer cliente
+externo, Hito 3 CRM y planes. El modelo no cambia: todas las tablas se crean en el Hito 1 y los datos
+del CRM se guardan desde el primer mensaje, salvo `casos_evaluacion` y `ejecuciones_evaluacion`, que
+se crean en el Hito 3 (hasta entonces la evaluación corre sobre archivos anonimizados fuera de la
+base). Lo que se posterga es comportamiento, marcado con su hito: regeneración (Hito 3), tope del plan
+(Hito 3), anonimización y retención (Hito 3), asignación y recordatorios (Hito 2). Ojo: los
+"H1 a H16" de este documento son respuestas de Santino, no hitos.
 
 Respuestas de Santino a las preguntas H1 a H11 de la primera versión (2026-12-01), ya incorporadas:
 
@@ -719,8 +727,8 @@ marca `leida_en`.
 | `lead_id` | uuid | NN | — | FK `leads` RESTRICT |
 | `config_bot_id` | uuid | NN | — | FK `configuraciones_bot` RESTRICT. Versión con que respondió |
 | `modelo` | text | NN | — | Copia del modelo usado |
-| `intento` | smallint | NN | 1 | 1 a 3. Sube cuando un mensaje nuevo descarta el intento anterior |
-| `resultado` | text | NN | `'en_curso'` | `en_curso`, `enviado`, `sin_respuesta`, `descartado_mensaje_nuevo`, `descartado_agente`, `descartado_tope`, `error` |
+| `intento` | smallint | NN | 1 | 1 a 3. Sube cuando un mensaje nuevo descarta el intento anterior. Hasta el Hito 3 (sin regeneración) siempre vale 1 |
+| `resultado` | text | NN | `'en_curso'` | `en_curso`, `enviado`, `sin_respuesta`, `descartado_mensaje_nuevo`, `descartado_agente`, `descartado_tope`, `error`. `descartado_mensaje_nuevo` y `descartado_tope` aparecen desde el Hito 3; `descartado_agente`, desde el Hito 2 |
 | `negocio_abierto` | boolean | NN | — | Lo que el bot recibió como "está abierto" |
 | `tokens_entrada` | integer | NN | 0 | Sin caché |
 | `tokens_cache_escritura` | integer | NN | 0 | |
@@ -746,6 +754,8 @@ descartado conserva tokens y costo: el gasto ocurrió.
 
 PK `(tenant_id, turno_id, mensaje_id)`. Sin `creado_en`. Escribe: worker del bot. Es N:M porque un
 lote descartado se vuelve a procesar ampliado: los mensajes del intento 1 entran también en el 2.
+Antes del Hito 3 también se repite un mensaje cuando un turno termina en `error` y el lote se vuelve
+a procesar; por eso la tabla se mantiene N:M desde el Hito 1.
 
 #### `usos_herramienta`
 
@@ -951,6 +961,12 @@ mensajes nuevos. Si el turno se descarta, sus `usos_herramienta` quedan con `res
 descartada`, no se aplica ningún efecto y el costo queda en `turnos`. El intento siguiente vuelve a
 decidir con el lote ampliado.
 
+**Hitos 1 y 2, sin regeneración.** La transacción final verifica que la conversación siga en `bot`
+y que ningún mensaje del lote ya esté en otro turno confirmado, pero **no** descarta por mensajes
+nuevos: confirma y envía, y los mensajes que llegaron mientras generaba forman el lote siguiente. En
+el Hito 1 no hay descarte por agente (la bandeja mínima no toma conversaciones en `bot`); aparece en
+el Hito 2. Las reglas de descarte de arriba no cambian: se activan al llegar cada hito.
+
 ### Las 16 transiciones
 
 | # | De → a | Dónde se registra |
@@ -987,6 +1003,11 @@ decidir con el lote ampliado.
 
 El uso sale de `uso_mensual`, una fila por cliente y mes, que se actualiza con sumas atómicas. Nunca
 se cuenta sobre `mensajes` ni `conversaciones` en el camino de un mensaje.
+
+**Por hito.** Desde el Hito 1 se suman conversaciones (paso 1 de abajo), tokens y costo. En el Hito 2
+se agrega un reporte mensual para el cobro manual. Los pasos 2 a 4 (nacer en `esperando_humano`,
+avisos de 80 % y 100 %, transición 6) entran en el Hito 3: hasta entonces toda conversación nace en
+`bot` y `aviso_80_en` y `alcanzado_100_en` quedan en NULL.
 
 **Conversaciones.** Al crear una conversación (fuera de `web_prueba`), en la misma transacción:
 
@@ -1078,7 +1099,8 @@ Datos personales de usuarios del cliente y operadores: `usuarios.email`, `usuari
 `operadores.email`, `operadores.nombre`, `sesiones.ip`, `sesiones.agente_usuario`. No se exponen al
 contacto. Las sesiones se borran al vencer.
 
-**Anonimizar un contacto a pedido** (Ley 25.326, derecho de supresión). Lo pide el administrador del
+**Anonimizar un contacto a pedido** (Ley 25.326, derecho de supresión). Entra en el Hito 3; antes,
+un pedido se resuelve aplicando estos mismos pasos a mano en la base. Lo pide el administrador del
 cliente o el operador. En una transacción:
 
 1. `contactos`: `id_externo`, `nombre_perfil` y `nombre` en NULL; `anonimizado_en = now()`.
@@ -1247,7 +1269,7 @@ tablas nuevas, sin tocar filas existentes.
 | §6 Falla de `derivar` | `usos_herramienta.resultado = error` + `derivaciones` `falla_bot` |
 | §7 Cuatro estados | `conversaciones.estado` |
 | §7 16 transiciones | Sección 6, tabla de transiciones |
-| §7 Agrupación y descarte hasta dos veces | `turno_mensajes`, `turnos.intento`, `turnos.resultado` |
+| §7 Agrupación y descarte hasta dos veces (descarte desde el Hito 3) | `turno_mensajes`, `turnos.intento`, `turnos.resultado` |
 | §7 Bandeja mínima | Mismas tablas; sin asignación (`asignado_a_usuario_id` NULL) |
 | §8 Audio, imagen, sticker, reacción | `mensajes.tipo_contenido`, `media_id_externo`; etiqueta `medio_no_texto` |
 | §8 Insulto, manipulación | `contacto_etiquetas` (`insulto`, `manipulacion`) |
@@ -1360,16 +1382,16 @@ Los marcados "Decidido" los confirmó Santino el 2026-12-01.
 
 Aplicados el 2026-12-01 por decisión de Santino:
 
-- Aviso al agente por panel y email (`alcance-v1.md` fila Derivación; `fase-2-flujo-bot.md`
+- Aviso al agente por panel y email (`fase-1-alcance.md` fila Derivación; `fase-2-flujo-bot.md`
   secciones 5 y 9, P3 y S11).
 - Clasificación sin frío automático (`fase-2-flujo-bot.md`: S9 y el final de E5).
 - Tabla `sesiones` y hash argon2id (pedido de la Fase 4, C1; aprobado por Santino el 2026-12-01).
 
 Propuestos, sin aplicar:
 
-1. `alcance-v1.md`, fila Bot: sumar "registrar datos" (la sexta herramienta aprobada en Fase 2).
-2. `alcance-v1.md`, fila Derivación: "avisa al agente asignado" → "avisa a los agentes de guardia".
-3. `alcance-v1.md`, hito 4–6 y `fase-2-flujo-bot.md`, piloto con bandeja mínima: sumar una plantilla
+1. `fase-1-alcance.md`, fila Bot: sumar "registrar datos" (la sexta herramienta aprobada en Fase 2).
+2. `fase-1-alcance.md`, fila Derivación: "avisa al agente asignado" → "avisa a los agentes de guardia".
+3. `fase-1-alcance.md`, hito 4–6 y `fase-2-flujo-bot.md`, piloto con bandeja mínima: sumar una plantilla
    fija para responder fuera de 24 h; cerrar P10.
 4. `fase-2-flujo-bot.md`, sección 11: cerrar P4 (stock: deriva con `dato_faltante`), P5 (`uso` y
    `localidad` obligatorios) y P9 (tiempos); marcar S13 como confirmado.
@@ -1384,8 +1406,8 @@ Propuestos, sin aplicar:
    desde que la conversación vuelve al bot o se cierra, y cierre inmediato de `no_es_lead` (H5,
    H14). Sumar el cierre del lead y la alerta de derivación olvidada a la tabla de tiempos de la
    sección 9. En E8, aclarar que si después pide otra máquina sigue en el mismo lead.
-9. `fase-2-flujo-bot.md`, sección 9, y `alcance-v1.md`, requisitos no funcionales: plazo de retención
+9. `fase-2-flujo-bot.md`, sección 9, y `fase-1-alcance.md`, requisitos no funcionales: plazo de retención
    configurable por cliente (H6) y, en el punto de la Ley 25.326, la lista de datos que tiene que
    cubrir la consulta legal (H15).
-10. `alcance-v1.md`, "Fuera de la v1": anotar ERP, Drive y Excel como integraciones candidatas, con
+10. `fase-1-alcance.md`, "Fuera de la v1": anotar ERP, Drive y Excel como integraciones candidatas, con
     el camino de la sección 11.
